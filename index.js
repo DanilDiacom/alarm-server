@@ -4,18 +4,18 @@ const admin = require('firebase-admin');
 const app = express();
 app.use(express.json());
 
-// Инициализируем Firebase Admin
-const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-delete serviceAccount.universe_domain;
-
+// Инициализируем Firebase Admin напрямую через переменные
 admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount),
+  credential: admin.credential.cert({
+    projectId: process.env.FIREBASE_PROJECT_ID,
+    clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+    privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+  }),
 });
 
 const db = admin.firestore();
 const messaging = admin.messaging();
 
-// Endpoint который вызывает cron-job.org каждую минуту
 app.get('/check-alarms', async (req, res) => {
   const secret = req.headers['x-secret'];
   if (secret !== process.env.SECRET_KEY) {
@@ -25,7 +25,6 @@ app.get('/check-alarms', async (req, res) => {
   try {
     const now = new Date();
     const oneMinuteLater = new Date(now.getTime() + 60 * 1000);
-
     console.log(`Checking alarms at ${now.toISOString()}`);
 
     const usersSnapshot = await db.collection('users').get();
@@ -36,7 +35,6 @@ app.get('/check-alarms', async (req, res) => {
       const fcmToken = userData.fcmToken;
       if (!fcmToken) continue;
 
-      // Простой запрос без составного индекса
       const alarmsSnapshot = await db
         .collection('users')
         .doc(userDoc.id)
@@ -46,11 +44,8 @@ app.get('/check-alarms', async (req, res) => {
 
       for (const alarmDoc of alarmsSnapshot.docs) {
         const alarm = alarmDoc.data();
-        
-        // Проверяем в коде
         if (alarm.fired === true) continue;
         if (!alarm.nextRing) continue;
-        
         const nextRing = alarm.nextRing.toDate();
         if (nextRing < now || nextRing > oneMinuteLater) continue;
 
@@ -96,7 +91,6 @@ app.get('/check-alarms', async (req, res) => {
   }
 });
 
-// Health check
 app.get('/', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
