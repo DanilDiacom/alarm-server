@@ -6,6 +6,7 @@ app.use(express.json());
 
 // Инициализируем Firebase Admin
 const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+delete serviceAccount.universe_domain;
 
 admin.initializeApp({
   credential: admin.credential.cert(serviceAccount),
